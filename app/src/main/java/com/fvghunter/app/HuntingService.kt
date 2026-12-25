@@ -56,6 +56,7 @@ class HuntingService:Service() {
                             .putExtra("symbol",symbol)
                             .putExtra("price",snapshot.quote?.mid ?: 0.0)
                             .putExtra("status",if(sessionOnly&&!inSession)"OUTSIDE SESSION" else if(sleepNow&&snapshot.signal!=null)"SLEEP MODE" else snapshot.status)
+                            .putExtra("h1",snapshot.h1Bias)
                             .putExtra("zone",snapshot.zone?.let{"${it.direction} ${it.kind}"}?:"NONE")
                             .putExtra("bottom",snapshot.zone?.bottom ?: 0.0)
                             .putExtra("top",snapshot.zone?.top ?: 0.0)

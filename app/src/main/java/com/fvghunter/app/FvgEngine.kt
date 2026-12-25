@@ -29,12 +29,16 @@ object FvgEngine {
     }
     fun detectInverse(zone:Zone,candles:List<Candle>):Zone? {
         if(zone.kind!=ZoneKind.FVG||candles.isEmpty())return null
-        val close=candles.last().close
-        return when {
-            zone.direction==Direction.SELL&&close>zone.top -> zone.copy(direction=Direction.BUY,kind=ZoneKind.IFVG)
-            zone.direction==Direction.BUY&&close<zone.bottom -> zone.copy(direction=Direction.SELL,kind=ZoneKind.IFVG)
-            else -> null
+        val after=candles.filter { it.time>zone.createdAt }
+        val flipIndex=after.indexOfFirst { candle ->
+            if(zone.direction==Direction.SELL) candle.close>zone.top else candle.close<zone.bottom
         }
+        if(flipIndex<0)return null
+        val flippedDirection=if(zone.direction==Direction.SELL)Direction.BUY else Direction.SELL
+        val invalidated=after.drop(flipIndex+1).any { candle ->
+            if(flippedDirection==Direction.BUY) candle.close<zone.bottom else candle.close>zone.top
+        }
+        return if(invalidated)null else zone.copy(direction=flippedDirection,kind=ZoneKind.IFVG)
     }
     fun isFresh(zone:Zone,nowSeconds:Long)=nowSeconds>=zone.createdAt&&nowSeconds-zone.createdAt<=MAX_AGE_SECONDS
     fun isInside(price:Double,zone:Zone)=price in zone.bottom..zone.top

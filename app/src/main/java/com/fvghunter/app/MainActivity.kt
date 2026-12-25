@@ -20,6 +20,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.core.content.ContextCompat
@@ -89,7 +91,7 @@ class MainActivity:ComponentActivity() {
         MaterialTheme(colorScheme=darkColorScheme(primary=Gold,background=Color.Black,surface=Panel)){
             Column(Modifier.fillMaxSize().background(Color.Black).padding(12.dp)){
                 Row(verticalAlignment=Alignment.CenterVertically){
-                    Box(Modifier.size(42.dp).background(Panel,RoundedCornerShape(10.dp)),contentAlignment=Alignment.Center){Text("◎",color=Gold,fontSize=30.sp)}
+                    Image(painter=painterResource(R.drawable.ic_fvg_hunter),contentDescription="FVG HUNTER target logo",modifier=Modifier.size(48.dp))
                     Spacer(Modifier.width(10.dp))
                     Column { Text("FVG HUNTER",color=Gold,fontSize=24.sp,fontWeight=FontWeight.Black);Text("ZONE. CONFIRM. STRIKE.",color=Color.White,fontSize=9.sp,letterSpacing=2.sp) }
                 }

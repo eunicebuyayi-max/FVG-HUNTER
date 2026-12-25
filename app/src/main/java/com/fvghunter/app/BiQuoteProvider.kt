@@ -26,7 +26,7 @@ class BiQuoteProvider {
         require(epoch>0 && kotlin.math.abs(System.currentTimeMillis()/1000-epoch)<=120) { "Stale quote" }
         MarketQuote(symbol,bid,ask,mid,epoch,closed)
     }
-    suspend fun candles(symbol:String,interval:String,limit:Int=200):List<Candle>=withContext(Dispatchers.IO) {
+    suspend fun candles(symbol:String,interval:String,limit:Int=200):List<Candle> = withContext(Dispatchers.IO) {
         require(interval in setOf("1m","5m","15m","1h"))
         val j=get("https://biquote.io/api/$symbol/ohlc?interval=$interval&limit=$limit")
         val arr=j.optJSONArray("bars") ?: error("BiQuote bars missing")

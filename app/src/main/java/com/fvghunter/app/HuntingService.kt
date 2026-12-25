@@ -47,9 +47,9 @@ class HuntingService:Service() {
                     val inSession=isTradingSession()
                     val sleepNow=prefs.getBoolean("sleep",false)&&isSleepTime()
                     val enabled=pairs.filter{prefs.getBoolean("pair_$it",true)}
+                    val snapshots=coroutineScope { enabled.map { symbol -> async { symbol to scanner.scan(symbol,tf,h1,ifvg) } }.awaitAll() }
                     var online=0
-                    for(symbol in enabled) {
-                        val snapshot=scanner.scan(symbol,tf,h1,ifvg)
+                    for((symbol,snapshot) in snapshots) {
                         snapshot.quote?.let{online++}
                         sendBroadcast(Intent(ACTION_PAIR).setPackage(packageName)
                             .putExtra("symbol",symbol)

@@ -9,7 +9,8 @@ data class PairSnapshot(
     val status:String,
     val confirmation:EntryConfirm=EntryConfirm(),
     val signal:SignalCandidate?=null,
-    val error:String?=null
+    val error:String?=null,
+    val h1Bias:String="FLAT"
 )
 
 class MarketScanner(private val provider:BiQuoteProvider) {
@@ -29,7 +30,7 @@ class MarketScanner(private val provider:BiQuoteProvider) {
             require(m15.isNotEmpty()&&now-m15.last().time<=31*60){"Stale M15 candles"}
             require(h1.isNotEmpty()&&now-h1.last().time<=2*60*60+60){"Stale H1 candles"}
             require(entry.isNotEmpty()&&now-entry.last().time<=entryAge*2+60){"Stale entry candles"}
-            if(m15.size<30||h1.size<3||entry.size<8) return PairSnapshot(symbol,quote,null,"WAITING",error="Not enough closed candles")
+            if(m15.size<30||h1.size<3||entry.size<8) return PairSnapshot(symbol,quote,null,"WAITING",error="Not enough closed candles",h1Bias=h1Direction?.name?:"FLAT")
             val lastClose=m15.last().close
             val maxMove=if(symbol=="XAUUSD")0.03 else 0.01
             require(kotlin.math.abs(quote.mid-lastClose)/lastClose<=maxMove){"Quote spike rejected"}
@@ -52,13 +53,13 @@ class MarketScanner(private val provider:BiQuoteProvider) {
                 when { flipped!=null&&ifvgEnabled->flipped;flipped!=null&&!ifvgEnabled->null;else->zone }
             }
             val selected=activeZones.lastOrNull()
-            if(selected==null) return PairSnapshot(symbol,quote,null,"WAITING")
+            if(selected==null) return PairSnapshot(symbol,quote,null,"WAITING",h1Bias=h1Direction?.name?:"FLAT")
             val inside=FvgEngine.isInside(quote.mid,selected)
-            if(!inside) return PairSnapshot(symbol,quote,selected,"WAITING")
+            if(!inside) return PairSnapshot(symbol,quote,selected,"WAITING",h1Bias=h1Direction?.name?:"FLAT")
             val confirm=if(selected.kind==ZoneKind.IFVG) FvgEngine.inverseConfirmation(entry,selected) else FvgEngine.normalConfirmation(entry,selected)
             val candidate=FvgEngine.candidate(selected,quote.mid,entry)
             val status=if(candidate!=null)"SIGNAL" else if(confirm.count>0)"ENTRY FORMING" else "IN ZONE"
-            PairSnapshot(symbol,quote,selected,status,confirm,candidate)
+            PairSnapshot(symbol,quote,selected,status,confirm,candidate,h1Bias=h1Direction?.name?:"FLAT")
         } catch(e:Exception) {
             PairSnapshot(symbol,null,null,if(e.message?.contains("HTTP 404")==true)"MARKET CLOSED" else "DATA OFFLINE",error=e.message)
         }

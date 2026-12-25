@@ -7,4 +7,6 @@ class FvgEngineTest {
  @Test fun buyIfvg(){val z=Zone("GBPUSD",Direction.SELL,ZoneKind.FVG,1.20,1.21,1);assertEquals(Direction.BUY,FvgEngine.detectInverse(z,listOf(Candle(2,1.21,1.23,1.20,1.22)))?.direction)}
  @Test fun sellIfvg(){val z=Zone("XAUUSD",Direction.BUY,ZoneKind.FVG,2600.0,2610.0,1);assertEquals(Direction.SELL,FvgEngine.detectInverse(z,listOf(Candle(2,2601.0,2605.0,2590.0,2595.0)))?.direction)}
  @Test fun confirmation(){assertTrue(FvgEngine.normalConfirmed(EntryConfirm(true,true,false)));assertFalse(FvgEngine.normalConfirmed(EntryConfirm(true,false,false)))}
+ @Test fun inverseNeedsCloseBeyondZone(){val z=Zone("XAUUSD",Direction.BUY,ZoneKind.FVG,2600.0,2610.0,1);val wickOnly=listOf(Candle(2,2605.0,2615.0,2601.0,2608.0));assertNull(FvgEngine.detectInverse(z,wickOnly))}
+ @Test fun zonesExpireAfter24Hours(){val z=Zone("XAUUSD",Direction.BUY,ZoneKind.FVG,2600.0,2610.0,100);assertTrue(FvgEngine.isFresh(z,100+86400));assertFalse(FvgEngine.isFresh(z,100+86401))}
 }

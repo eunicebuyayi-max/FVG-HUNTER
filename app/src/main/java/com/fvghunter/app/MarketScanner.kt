@@ -12,20 +12,18 @@ data class PairSnapshot(
     val error:String?=null
 )
 
-private data class Quad<A,B,C,D>(val first:A,val second:B,val third:C,val fourth:D)
-
 class MarketScanner(private val provider:BiQuoteProvider) {
     suspend fun scan(symbol:String,entryTf:String="5m",h1Filter:Boolean=true,ifvgEnabled:Boolean=true):PairSnapshot {
         return try {
+            val quote=provider.quote(symbol)
+            if(quote.marketClosed)return PairSnapshot(symbol,quote,null,"MARKET CLOSED")
             val q=coroutineScope {
-                val quoteTask=async(Dispatchers.IO){provider.quote(symbol)}
                 val m15Task=async(Dispatchers.IO){provider.candles(symbol,"15m",192)}
                 val h1Task=async(Dispatchers.IO){provider.candles(symbol,"1h",72)}
                 val entryTask=async(Dispatchers.IO){if(entryTf=="3m")provider.m3(symbol) else if(entryTf=="5m")provider.candles(symbol,"5m",288) else error("Unsupported entry timeframe")}
-                Quad(quoteTask.await(),m15Task.await(),h1Task.await(),entryTask.await())
+                Triple(m15Task.await(),h1Task.await(),entryTask.await())
             }
-            val quote=q.first;val m15=q.second;val h1=q.third;val entry=q.fourth
-            if(quote.marketClosed)return PairSnapshot(symbol,quote,null,"MARKET CLOSED")
+            val m15=q.first;val h1=q.second;val entry=q.third
             val now=System.currentTimeMillis()/1000
             val entryAge=if(entryTf=="3m")180L else 300L
             require(m15.isNotEmpty()&&now-m15.last().time<=31*60){"Stale M15 candles"}

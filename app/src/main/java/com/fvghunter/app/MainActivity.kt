@@ -75,6 +75,7 @@ class MainActivity:ComponentActivity() {
     }
     @Composable fun HunterApp(){
         var tab by remember{mutableStateOf("HUNT")}
+        var showGuide by remember{mutableStateOf(!prefs.getBoolean("guide_seen",false))}
         var tf by remember{mutableStateOf(prefs.getString("entry_tf","M5")?:"M5")}
         var inverse by remember{mutableStateOf(prefs.getBoolean("ifvg",true))}
         var h1 by remember{mutableStateOf(prefs.getBoolean("h1_filter",true))}
@@ -96,10 +97,7 @@ class MainActivity:ComponentActivity() {
                     Column { Text("FVG HUNTER",color=Gold,fontSize=24.sp,fontWeight=FontWeight.Black);Text("ZONE. CONFIRM. STRIKE.",color=Color.White,fontSize=9.sp,letterSpacing=2.sp) }
                 }
                 Spacer(Modifier.height(12.dp))
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                    listOf("HUNT","SIGNALS","SETTINGS").forEach{item->Button(onClick={tab=item},modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=if(tab==item)Gold else Color.DarkGray,contentColor=Color.Black),contentPadding=PaddingValues(horizontal=4.dp,vertical=10.dp)){Text(item,fontSize=10.sp,fontWeight=FontWeight.Bold)}}
-                }
-                Spacer(Modifier.height(10.dp))
+                Box(Modifier.weight(1f)) {
                 when(tab){
                     "HUNT"->{
                         Button(onClick={val start=serviceStatus!="HUNTING";service(if(start)HuntingService.ACTION_START else HuntingService.ACTION_STOP);serviceStatus=if(start)"HUNTING" else "SLEEPING"},modifier=Modifier.fillMaxWidth().height(56.dp),colors=ButtonDefaults.buttonColors(containerColor=if(serviceStatus=="HUNTING")Red else Gold)){
@@ -107,7 +105,7 @@ class MainActivity:ComponentActivity() {
                         }
                         Text("STATUS: $serviceStatus",color=if(serviceStatus=="HUNTING")Green else Gold,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=8.dp))
                         Text("M15 ZONES • $tf ENTRY • 30-SECOND CHECKS",color=Color.LightGray,fontSize=10.sp)
-                        LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(bottom=8.dp)){
+                        LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=8.dp)){
                             items(listOf("XAUUSD","GBPUSD","EURUSD")){symbol->
                                 Card(Modifier.fillMaxWidth().padding(vertical=5.dp),colors=CardDefaults.cardColors(containerColor=Panel),border=BorderStroke(1.dp,Gold)){
                                     Column(Modifier.padding(12.dp)){
@@ -125,7 +123,7 @@ class MainActivity:ComponentActivity() {
                     "SIGNALS"->{
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){Text("SIGNAL HISTORY",color=Gold,fontWeight=FontWeight.Bold);TextButton(onClick={scope.launch{signals=dao.all()}}){Text("REFRESH",color=Gold)}}
                         if(signals.isEmpty())Text("No confirmed signals yet. The app does not invent alerts.",color=Color.LightGray,modifier=Modifier.padding(top=20.dp))
-                        LazyColumn(Modifier.weight(1f)){
+                        LazyColumn(Modifier.fillMaxSize()){
                             items(signals,key={it.id}){s->
                                 Card(Modifier.fillMaxWidth().padding(vertical=5.dp),colors=CardDefaults.cardColors(containerColor=Panel),border=BorderStroke(1.dp,if(s.direction=="BUY")Green else Red)){
                                     Column(Modifier.padding(12.dp)){
@@ -155,7 +153,12 @@ class MainActivity:ComponentActivity() {
                         }
                     }
                 }
+                }
+                Row(Modifier.fillMaxWidth().padding(top=8.dp),horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                    listOf("HUNT","SIGNALS","SETTINGS").forEach{item->Button(onClick={tab=item},modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=if(tab==item)Gold else Color.DarkGray,contentColor=Color.Black),contentPadding=PaddingValues(horizontal=4.dp,vertical=10.dp)){Text(item,fontSize=10.sp,fontWeight=FontWeight.Bold)}}
+                }
             }
+            if(showGuide) AlertDialog(onDismissRequest={showGuide=false},containerColor=Panel,title={Text("KEEP HUNTING ACTIVE",color=Gold)},text={Text("Allow notifications. For longer background operation, open Android Settings → Apps → FVG HUNTER → Battery → Unrestricted, and allow background activity. Android may still manage background services.",color=Color.White)},confirmButton={TextButton(onClick={showGuide=false;prefs.edit().putBoolean("guide_seen",true).apply()}){Text("GOT IT",color=Gold)}})
         }
     }
     @Composable private fun SettingSwitch(label:String,value:Boolean,onChange:(Boolean)->Unit){

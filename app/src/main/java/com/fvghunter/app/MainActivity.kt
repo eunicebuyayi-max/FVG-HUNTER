@@ -138,7 +138,7 @@ class MainActivity:ComponentActivity() {
                         }
                     }
                     else->{
-                        LazyColumn(Modifier.weight(1f)){
+                        LazyColumn(Modifier.fillMaxSize()){
                             item{Text("HUNT SETTINGS",color=Gold,fontWeight=FontWeight.Bold,fontSize=17.sp)}
                             item{Row(verticalAlignment=Alignment.CenterVertically){Text("Entry timeframe",color=Color.White,modifier=Modifier.weight(1f));listOf("M5","M3").forEach{FilterChip(selected=tf==it,onClick={tf=it;prefs.edit().putString("entry_tf",it).apply()},label={Text(it)})}}}
                             items(listOf("XAUUSD","GBPUSD","EURUSD")){s->SettingSwitch(s,enabled[s]==true){v->enabled=enabled.toMutableMap().also{it[s]=v};save("pair_$s",v)}}
@@ -146,10 +146,10 @@ class MainActivity:ComponentActivity() {
                             item{SettingSwitch("H1 direction filter",h1){h1=it;save("h1_filter",it)}}
                             item{SettingSwitch("London + New York only",session){session=it;save("sessions",it)}}
                             item{SettingSwitch("Sleep 22:00–07:00",sleep){sleep=it;save("sleep",it)}}
-                            item{SettingSwitch("Sticky notification",sticky){sticky=it;save("sticky",it)}}
+                            item{SettingSwitch("Sticky notification (Android required)",sticky){sticky=true;save("sticky",true)}}
                             item{Text("Sound mode",color=Color.White);Row{listOf("LOUD","NORMAL","VIBRATE").forEach{FilterChip(selected=sound==it,onClick={sound=it;prefs.edit().putString("sound",it).apply()},label={Text(it,fontSize=10.sp)})}}}
                             item{Text("For background reliability: Android Settings → Apps → FVG HUNTER → Battery → Unrestricted. Allow notifications and background activity.",color=Color.LightGray,fontSize=11.sp,modifier=Modifier.padding(top=12.dp))}
-                            item{Text("Market sessions and sound-mode controls are saved, but their runtime filters are not yet applied to the scanner.",color=Red,fontSize=10.sp,modifier=Modifier.padding(top=8.dp))}
+                            item{Text("Sleep mode suppresses signal alerts from 22:00–07:00 when enabled. Android requires an ongoing notification while hunting, so the status notification cannot be disabled.",color=Red,fontSize=10.sp,modifier=Modifier.padding(top=8.dp))}
                         }
                     }
                 }

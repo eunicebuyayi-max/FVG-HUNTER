@@ -30,6 +30,7 @@ class HuntingService:Service() {
     private fun startHunting() {
         if(running)return
         running=true
+        getSharedPreferences("hunter_settings",MODE_PRIVATE).edit().putBoolean("is_hunting",true).apply()
         getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
         startForeground(NOTIFICATION_ID,buildStatusNotification(true,"Starting market checks"))
         scope.launch {
@@ -107,6 +108,7 @@ class HuntingService:Service() {
     private fun fmt(v:Double)=String.format(Locale.US,"%.5f",v)
     private fun stopHunting() {
         running=false
+        getSharedPreferences("hunter_settings",MODE_PRIVATE).edit().putBoolean("is_hunting",false).apply()
         scope.coroutineContext.cancelChildren()
         stopForeground(STOP_FOREGROUND_REMOVE)
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID,buildStatusNotification(false,"Tap START to resume"))

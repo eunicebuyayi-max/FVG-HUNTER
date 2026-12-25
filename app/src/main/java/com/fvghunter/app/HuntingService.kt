@@ -38,7 +38,7 @@ class HuntingService:Service() {
                 val pm=getSystemService(POWER_SERVICE) as PowerManager
                 val lock=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"FvgHunter:Scan")
                 try {
-                    lock.acquire(25_000)
+                    lock.acquire(60_000)
                     val prefs=getSharedPreferences("hunter_settings",MODE_PRIVATE)
                     val tf=if(prefs.getString("entry_tf","M5")=="M3")"3m" else "5m"
                     val ifvg=prefs.getBoolean("ifvg",true)
@@ -125,7 +125,9 @@ class HuntingService:Service() {
     }
     private fun buildStatusNotification(on:Boolean,detail:String):Notification {
         val action=if(on)ACTION_STOP else ACTION_START
-        val pi=PendingIntent.getService(this,if(on)2 else 1,Intent(this,HuntingService::class.java).setAction(action),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val serviceIntent=Intent(this,HuntingService::class.java).setAction(action)
+        val pi=if(on) PendingIntent.getService(this,2,serviceIntent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            else PendingIntent.getForegroundService(this,1,serviceIntent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentTitle(if(on)"FVG HUNTER IS HUNTING" else "FVG HUNTER IS SLEEPING")
             .setContentText(if(on)"XAUUSD GBPUSD EURUSD M15 • $detail" else "Tap START to begin hunting")

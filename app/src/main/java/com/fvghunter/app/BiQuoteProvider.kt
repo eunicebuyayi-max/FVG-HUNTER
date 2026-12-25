@@ -23,7 +23,7 @@ class BiQuoteProvider {
         val epoch=runCatching { Instant.parse(stamp).epochSecond }.getOrDefault(0L)
         val closed=j.optString("marketState","").equals("closed",true)
         require(bid.isFinite()&&ask.isFinite()&&mid.isFinite()&&bid>0&&ask>=bid&&mid>0) { "Invalid quote" }
-        require(epoch>0 && kotlin.math.abs(System.currentTimeMillis()/1000-epoch)<=120) { "Stale quote" }
+        if(!closed) require(epoch>0 && kotlin.math.abs(System.currentTimeMillis()/1000-epoch)<=120) { "Stale quote" }
         MarketQuote(symbol,bid,ask,mid,epoch,closed)
     }
     suspend fun candles(symbol:String,interval:String,limit:Int=200):List<Candle> = withContext(Dispatchers.IO) {

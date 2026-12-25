@@ -1,20 +1,127 @@
 package com.fvghunter.app
+
 import android.app.*
 import android.content.Intent
 import android.os.*
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.*
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import org.json.JSONObject
-import java.util.concurrent.TimeUnit
-class HuntingService:Service(){ private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO); private val client=OkHttpClient.Builder().callTimeout(12,TimeUnit.SECONDS).build(); @Volatile private var running=false; private val pairs=listOf("XAUUSD","GBPUSD","EURUSD")
- override fun onBind(i:Intent?)=null
- override fun onStartCommand(i:Intent?,f:Int,id:Int):Int { when(i?.action){ACTION_STOP->stopHunting();ACTION_START->startHunting();else->if(!running)startHunting()}; return START_STICKY }
- private fun startHunting(){if(running)return;running=true;createChannel();startForeground(33,notification(true));scope.launch{while(isActive&&running){val lock=(getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"FvgHunter:Scan");try{lock.acquire(15000);pairs.forEach{checkQuote(it)};sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName).putExtra("status","HUNTING"))}catch(e:Exception){sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName).putExtra("status","DATA OFFLINE"))}finally{if(lock.isHeld)lock.release()};delay(30000)}}}
- private fun checkQuote(s:String){val req=Request.Builder().url("https://biquote.io/api/"+s).build();client.newCall(req).execute().use{r->if(!r.isSuccessful)error("HTTP");val j=JSONObject(r.body?.string()?:error("empty"));val q=j.optJSONObject("quote")?:j;val bid=q.optDouble("bid",Double.NaN);val ask=q.optDouble("ask",Double.NaN);val stamp=q.optLong("timestamp",0);if(!bid.isFinite()||!ask.isFinite()||bid<=0||ask<bid)error("invalid quote");if(stamp>0){val sec=if(stamp>10000000000L)System.currentTimeMillis()/1000-stamp/1000 else System.currentTimeMillis()/1000-stamp;if(sec !in 0..120)error("stale")};sendBroadcast(Intent(ACTION_PRICE).setPackage(packageName).putExtra("symbol",s).putExtra("price",(bid+ask)/2))}}
- private fun stopHunting(){running=false;scope.coroutineContext.cancelChildren();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName).putExtra("status","SLEEPING"))}
- private fun createChannel(){getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL,"FVG HUNTER",NotificationManager.IMPORTANCE_LOW))}
- private fun notification(on:Boolean):Notification{val action=if(on)ACTION_STOP else ACTION_START;val pi=PendingIntent.getService(this,if(on)2 else 1,Intent(this,HuntingService::class.java).setAction(action),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE);return NotificationCompat.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_menu_compass).setContentTitle(if(on)"FVG HUNTER IS HUNTING" else "FVG HUNTER IS SLEEPING").setContentText(if(on)"XAUUSD GBPUSD EURUSD M15 • check every 30 seconds" else "Tap START to hunt").setOngoing(on).addAction(0,if(on)"STOP" else "START",pi).build()}
- override fun onDestroy(){running=false;scope.cancel();super.onDestroy()}
- companion object{const val ACTION_START="com.fvghunter.START";const val ACTION_STOP="com.fvghunter.STOP";const val ACTION_STATUS="com.fvghunter.STATUS";const val ACTION_PRICE="com.fvghunter.PRICE";const val CHANNEL="fvg_hunter_channel"} }
+import java.text.SimpleDateFormat
+import java.util.*
+
+class HuntingService:Service() {
+    private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
+    private val scanner by lazy { MarketScanner(BiQuoteProvider()) }
+    @Volatile private var running=false
+    private val pairs=listOf("XAUUSD","GBPUSD","EURUSD")
+    override fun onBind(intent:Intent?)=null
+    override fun onCreate(){super.onCreate();createChannels()}
+    override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
+        when(intent?.action) {
+            ACTION_STOP -> stopHunting()
+            ACTION_START -> startHunting()
+            else -> if(!running) startHunting()
+        }
+        return START_STICKY
+    }
+    private fun startHunting() {
+        if(running)return
+        running=true
+        getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+        startForeground(NOTIFICATION_ID,buildStatusNotification(true,"Starting market checks"))
+        scope.launch {
+            while(isActive&&running) {
+                val started=System.currentTimeMillis()
+                val pm=getSystemService(POWER_SERVICE) as PowerManager
+                val lock=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"FvgHunter:Scan")
+                try {
+                    lock.acquire(25_000)
+                    val prefs=getSharedPreferences("hunter_settings",MODE_PRIVATE)
+                    val tf=if(prefs.getString("entry_tf","M5")=="M3")"3m" else "5m"
+                    val ifvg=prefs.getBoolean("ifvg",true)
+                    val h1=prefs.getBoolean("h1_filter",true)
+                    val enabled=pairs.filter{prefs.getBoolean("pair_$it",true)}
+                    var online=0
+                    for(symbol in enabled) {
+                        val snapshot=scanner.scan(symbol,tf,h1,ifvg)
+                        snapshot.quote?.let{online++}
+                        sendBroadcast(Intent(ACTION_PAIR).setPackage(packageName)
+                            .putExtra("symbol",symbol)
+                            .putExtra("price",snapshot.quote?.mid ?: 0.0)
+                            .putExtra("status",snapshot.status)
+                            .putExtra("zone",snapshot.zone?.let{"${it.direction} ${it.kind}"}?:"NONE")
+                            .putExtra("bottom",snapshot.zone?.bottom ?: 0.0)
+                            .putExtra("top",snapshot.zone?.top ?: 0.0)
+                            .putExtra("sweep",snapshot.confirmation.sweep)
+                            .putExtra("bos",snapshot.confirmation.bos)
+                            .putExtra("retest",snapshot.confirmation.retest))
+                        snapshot.signal?.let{persistAndAlert(it)}
+                    }
+                    val label=if(enabled.isEmpty())"NO PAIRS ENABLED" else "$online/${enabled.size} markets online"
+                    val last=SimpleDateFormat("HH:mm",Locale.UK).format(Date())
+                    getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID,buildStatusNotification(true,"$label • Last check $last"))
+                    sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName).putExtra("status",if(online>0)"HUNTING" else "DATA OFFLINE").putExtra("last",started))
+                } catch(e:Exception) {
+                    sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName).putExtra("status","DATA OFFLINE"))
+                } finally { if(lock.isHeld)lock.release() }
+                delay((30_000L-(System.currentTimeMillis()-started)).coerceAtLeast(1_000L))
+            }
+        }
+    }
+    private suspend fun persistAndAlert(candidate:SignalCandidate) {
+        val prefs=getSharedPreferences("hunter_signals",MODE_PRIVATE)
+        val z=candidate.zone
+        val key="${z.symbol}_${z.createdAt}_${z.direction}_${z.kind}"
+        if(prefs.getBoolean("sent_$key",false))return
+        val last=prefs.getLong("last_${z.symbol}",0L)
+        val now=System.currentTimeMillis()
+        if(now-last<30*60*1000L)return
+        val dao=SignalDatabase.get(this).signals()
+        dao.add(SignalEntity(symbol=z.symbol,direction=z.direction.name,kind=z.kind.name,entry=candidate.entry,stop=candidate.stop,target=candidate.target,reason=candidate.reason,time=now))
+        prefs.edit().putBoolean("sent_$key",true).putLong("last_${z.symbol}",now).apply()
+        sendSignalNotification(candidate)
+    }
+    private fun sendSignalNotification(c:SignalCandidate) {
+        val z=c.zone
+        val title="FVG HUNTER: ${z.direction} ${z.symbol} ${z.kind}"
+        val text="Entry ${fmt(c.entry)} • SL ${fmt(c.stop)} • TP1 ${fmt(c.target)}"
+        val open=PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val n=NotificationCompat.Builder(this,SIGNAL_CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_menu_compass)
+            .setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText("$text\n${c.reason}"))
+            .setContentIntent(open).setAutoCancel(true).setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX).setVibrate(longArrayOf(0,500,250,700))
+            .setDefaults(NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_LIGHTS)
+            .build()
+        getSystemService(NotificationManager::class.java).notify((z.symbol+z.createdAt).hashCode(),n)
+    }
+    private fun fmt(v:Double)=String.format(Locale.US,"%.5f",v)
+    private fun stopHunting() {
+        running=false
+        scope.coroutineContext.cancelChildren()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID,buildStatusNotification(false,"Tap START to resume"))
+        sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName).putExtra("status","SLEEPING"))
+        stopSelf()
+    }
+    private fun createChannels() {
+        val manager=getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel(CHANNEL,"FVG HUNTER status",NotificationManager.IMPORTANCE_LOW))
+        val signal=NotificationChannel(SIGNAL_CHANNEL,"FVG HUNTER trading signals",NotificationManager.IMPORTANCE_HIGH)
+        signal.enableVibration(true);signal.vibrationPattern=longArrayOf(0,500,250,700)
+        manager.createNotificationChannel(signal)
+    }
+    private fun buildStatusNotification(on:Boolean,detail:String):Notification {
+        val action=if(on)ACTION_STOP else ACTION_START
+        val pi=PendingIntent.getService(this,if(on)2 else 1,Intent(this,HuntingService::class.java).setAction(action),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return NotificationCompat.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_menu_compass)
+            .setContentTitle(if(on)"FVG HUNTER IS HUNTING" else "FVG HUNTER IS SLEEPING")
+            .setContentText(if(on)"XAUUSD GBPUSD EURUSD M15 • $detail" else "Tap START to begin hunting")
+            .setOngoing(on).addAction(0,if(on)"STOP" else "START",pi).build()
+    }
+    override fun onDestroy(){running=false;scope.cancel();super.onDestroy()}
+    companion object {
+        const val ACTION_START="com.fvghunter.START";const val ACTION_STOP="com.fvghunter.STOP"
+        const val ACTION_STATUS="com.fvghunter.STATUS";const val ACTION_PAIR="com.fvghunter.PAIR"
+        const val CHANNEL="fvg_hunter_channel";const val SIGNAL_CHANNEL="fvg_hunter_signals";const val NOTIFICATION_ID=33
+    }
+}

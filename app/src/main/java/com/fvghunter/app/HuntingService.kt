@@ -7,6 +7,8 @@ import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.*
 import java.text.SimpleDateFormat
 import java.util.*
+import java.time.ZoneId
+import java.time.LocalTime
 
 class HuntingService:Service() {
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
@@ -39,6 +41,8 @@ class HuntingService:Service() {
                     val tf=if(prefs.getString("entry_tf","M5")=="M3")"3m" else "5m"
                     val ifvg=prefs.getBoolean("ifvg",true)
                     val h1=prefs.getBoolean("h1_filter",true)
+                    val sessionOnly=prefs.getBoolean("sessions",false)
+                    val inSession=isTradingSession()
                     val enabled=pairs.filter{prefs.getBoolean("pair_$it",true)}
                     var online=0
                     for(symbol in enabled) {
@@ -47,14 +51,14 @@ class HuntingService:Service() {
                         sendBroadcast(Intent(ACTION_PAIR).setPackage(packageName)
                             .putExtra("symbol",symbol)
                             .putExtra("price",snapshot.quote?.mid ?: 0.0)
-                            .putExtra("status",snapshot.status)
+                            .putExtra("status",if(sessionOnly&&!inSession)"OUTSIDE SESSION" else snapshot.status)
                             .putExtra("zone",snapshot.zone?.let{"${it.direction} ${it.kind}"}?:"NONE")
                             .putExtra("bottom",snapshot.zone?.bottom ?: 0.0)
                             .putExtra("top",snapshot.zone?.top ?: 0.0)
                             .putExtra("sweep",snapshot.confirmation.sweep)
                             .putExtra("bos",snapshot.confirmation.bos)
                             .putExtra("retest",snapshot.confirmation.retest))
-                        snapshot.signal?.let{persistAndAlert(it)}
+                        if(!sessionOnly||inSession) snapshot.signal?.let{persistAndAlert(it)}
                     }
                     val label=if(enabled.isEmpty())"NO PAIRS ENABLED" else "$online/${enabled.size} markets online"
                     val last=SimpleDateFormat("HH:mm",Locale.UK).format(Date())
@@ -88,12 +92,13 @@ class HuntingService:Service() {
         val n=NotificationCompat.Builder(this,SIGNAL_CHANNEL)
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText("$text\n${c.reason}"))
-            .setContentIntent(open).setAutoCancel(true).setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setContentIntent(open).setFullScreenIntent(open,true).setAutoCancel(true).setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX).setVibrate(longArrayOf(0,500,250,700))
             .setDefaults(NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_LIGHTS)
             .build()
         getSystemService(NotificationManager::class.java).notify((z.symbol+z.createdAt).hashCode(),n)
     }
+    private fun isTradingSession():Boolean { val now=java.time.ZonedDateTime.now(ZoneId.of("Africa/Nairobi")).toLocalTime(); val london=!now.isBefore(LocalTime.of(10,0))&&now.isBefore(LocalTime.of(13,0)); val newYork=!now.isBefore(LocalTime.of(16,30))&&now.isBefore(LocalTime.of(20,0)); return london||newYork }
     private fun fmt(v:Double)=String.format(Locale.US,"%.5f",v)
     private fun stopHunting() {
         running=false

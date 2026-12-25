@@ -45,6 +45,7 @@ class HuntingService:Service() {
                     val h1=prefs.getBoolean("h1_filter",true)
                     val sessionOnly=prefs.getBoolean("sessions",false)
                     val inSession=isTradingSession()
+                    val sleepNow=prefs.getBoolean("sleep",false)&&isSleepTime()
                     val enabled=pairs.filter{prefs.getBoolean("pair_$it",true)}
                     var online=0
                     for(symbol in enabled) {
@@ -53,14 +54,14 @@ class HuntingService:Service() {
                         sendBroadcast(Intent(ACTION_PAIR).setPackage(packageName)
                             .putExtra("symbol",symbol)
                             .putExtra("price",snapshot.quote?.mid ?: 0.0)
-                            .putExtra("status",if(sessionOnly&&!inSession)"OUTSIDE SESSION" else snapshot.status)
+                            .putExtra("status",if(sessionOnly&&!inSession)"OUTSIDE SESSION" else if(sleepNow&&snapshot.signal!=null)"SLEEP MODE" else snapshot.status)
                             .putExtra("zone",snapshot.zone?.let{"${it.direction} ${it.kind}"}?:"NONE")
                             .putExtra("bottom",snapshot.zone?.bottom ?: 0.0)
                             .putExtra("top",snapshot.zone?.top ?: 0.0)
                             .putExtra("sweep",snapshot.confirmation.sweep)
                             .putExtra("bos",snapshot.confirmation.bos)
                             .putExtra("retest",snapshot.confirmation.retest))
-                        if(!sessionOnly||inSession) snapshot.signal?.let{persistAndAlert(it)}
+                        if(!sessionOnly||inSession) snapshot.signal?.let{persistAndAlert(it,!sleepNow)}
                     }
                     val label=if(enabled.isEmpty())"NO PAIRS ENABLED" else "$online/${enabled.size} markets online"
                     val last=SimpleDateFormat("HH:mm",Locale.UK).format(Date())
@@ -73,7 +74,7 @@ class HuntingService:Service() {
             }
         }
     }
-    private suspend fun persistAndAlert(candidate:SignalCandidate) {
+    private suspend fun persistAndAlert(candidate:SignalCandidate,notify:Boolean) {
         val prefs=getSharedPreferences("hunter_signals",MODE_PRIVATE)
         val z=candidate.zone
         val key="${z.symbol}_${z.createdAt}_${z.direction}_${z.kind}"
@@ -84,7 +85,7 @@ class HuntingService:Service() {
         val dao=SignalDatabase.get(this).signals()
         dao.add(SignalEntity(symbol=z.symbol,direction=z.direction.name,kind=z.kind.name,entry=candidate.entry,stop=candidate.stop,target=candidate.target,reason=candidate.reason,time=now))
         prefs.edit().putBoolean("sent_$key",true).putLong("last_${z.symbol}",now).apply()
-        sendSignalNotification(candidate)
+        if(notify)sendSignalNotification(candidate)
     }
     private fun sendSignalNotification(c:SignalCandidate) {
         val z=c.zone
@@ -101,6 +102,7 @@ class HuntingService:Service() {
             .build()
         getSystemService(NotificationManager::class.java).notify((z.symbol+z.createdAt).hashCode(),n)
     }
+    private fun isSleepTime():Boolean { val now=java.time.ZonedDateTime.now(ZoneId.of("Africa/Nairobi")).toLocalTime(); return !now.isBefore(LocalTime.of(22,0))||now.isBefore(LocalTime.of(7,0)) }
     private fun isTradingSession():Boolean { val now=java.time.ZonedDateTime.now(ZoneId.of("Africa/Nairobi")).toLocalTime(); val london=!now.isBefore(LocalTime.of(10,0))&&now.isBefore(LocalTime.of(13,0)); val newYork=!now.isBefore(LocalTime.of(16,30))&&now.isBefore(LocalTime.of(20,0)); return london||newYork }
     private fun fmt(v:Double)=String.format(Locale.US,"%.5f",v)
     private fun stopHunting() {

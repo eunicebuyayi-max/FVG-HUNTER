@@ -38,6 +38,7 @@ class MainActivity:ComponentActivity() {
     private val prices=mutableStateMapOf<String,Double>()
     private val statuses=mutableStateMapOf<String,String>()
     private val zones=mutableStateMapOf<String,String>()
+    private val h1Bias=mutableStateMapOf<String,String>()
     private val ranges=mutableStateMapOf<String,String>()
     private val confirms=mutableStateMapOf<String,EntryConfirm>()
     private var serviceStatus by mutableStateOf("SLEEPING")
@@ -50,6 +51,7 @@ class MainActivity:ComponentActivity() {
                     val p=intent.getDoubleExtra("price",0.0)
                     if(p>0)prices[s]=p else prices.remove(s)
                     statuses[s]=intent.getStringExtra("status")?:"WAITING"
+                    h1Bias[s]=intent.getStringExtra("h1")?:"FLAT"
                     zones[s]=intent.getStringExtra("zone")?:"NONE"
                     val bottom=intent.getDoubleExtra("bottom",0.0);val top=intent.getDoubleExtra("top",0.0)
                     ranges[s]=if(bottom>0&&top>0)"%.5f – %.5f".format(Locale.US,bottom,top) else "—"
@@ -113,7 +115,7 @@ class MainActivity:ComponentActivity() {
                                     Column(Modifier.padding(12.dp)){
                                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(symbol,color=Gold,fontWeight=FontWeight.Bold,fontSize=16.sp);Text(statuses[symbol]?: "WAITING",color=if(statuses[symbol]=="SIGNAL")Green else Gold,fontSize=11.sp,fontWeight=FontWeight.Bold)}
                                         Text(prices[symbol]?.let{"%.5f".format(Locale.US,it)}?:"DATA OFFLINE",color=Color.White,fontSize=22.sp,fontWeight=FontWeight.SemiBold)
-                                        Text("Zone: ${zones[symbol]?: "NONE"}",color=Color.White,fontSize=12.sp)
+                                        Text("H1: ${h1Bias[symbol]?: "FLAT"}   •   Zone: ${zones[symbol]?: "NONE"}",color=Color.White,fontSize=12.sp)
                                         Text("Range: ${ranges[symbol]?: "—"}",color=Color.LightGray,fontSize=11.sp)
                                         val c=confirms[symbol]?:EntryConfirm()
                                         Text("Sweep ${if(c.sweep)"●" else "○"}    BOS ${if(c.bos)"●" else "○"}    Retest ${if(c.retest)"●" else "○"}",color=Gold,fontSize=11.sp)

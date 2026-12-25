@@ -48,7 +48,7 @@ class MainActivity:ComponentActivity() {
                 HuntingService.ACTION_PAIR -> {
                     val s=intent.getStringExtra("symbol")?:return
                     val p=intent.getDoubleExtra("price",0.0)
-                    if(p>0)prices[s]=p
+                    if(p>0)prices[s]=p else prices.remove(s)
                     statuses[s]=intent.getStringExtra("status")?:"WAITING"
                     zones[s]=intent.getStringExtra("zone")?:"NONE"
                     val bottom=intent.getDoubleExtra("bottom",0.0);val top=intent.getDoubleExtra("top",0.0)
@@ -62,6 +62,7 @@ class MainActivity:ComponentActivity() {
     private val prefs by lazy { getSharedPreferences("hunter_settings",MODE_PRIVATE) }
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
+        serviceStatus=if(getSharedPreferences("hunter_settings",MODE_PRIVATE).getBoolean("is_hunting",false))"HUNTING" else "SLEEPING"
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)permission.launch(Manifest.permission.POST_NOTIFICATIONS)
         val filter=IntentFilter().apply{addAction(HuntingService.ACTION_STATUS);addAction(HuntingService.ACTION_PAIR)}
         ContextCompat.registerReceiver(this,receiver,filter,ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -126,7 +127,7 @@ class MainActivity:ComponentActivity() {
                         Column(Modifier.fillMaxSize()) {
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){Text("SIGNAL HISTORY",color=Gold,fontWeight=FontWeight.Bold);TextButton(onClick={scope.launch{signals=dao.all()}}){Text("REFRESH",color=Gold)}}
                         if(signals.isEmpty())Text("No confirmed signals yet. The app does not invent alerts.",color=Color.LightGray,modifier=Modifier.padding(top=20.dp))
-                        LazyColumn(Modifier.fillMaxSize()){
+                        LazyColumn(Modifier.weight(1f)){
                             items(signals,key={it.id}){s->
                                 Card(Modifier.fillMaxWidth().padding(vertical=5.dp),colors=CardDefaults.cardColors(containerColor=Panel),border=BorderStroke(1.dp,if(s.direction=="BUY")Green else Red)){
                                     Column(Modifier.padding(12.dp)){

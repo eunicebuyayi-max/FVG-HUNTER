@@ -13,3 +13,6 @@ The service currently calls `https://biquote.io/api/{SYMBOL}` and validates bid/
 Included: Compose screens, Room signal-history database, foreground service with START/STOP notification action, bounded partial wake lock during quote checks, basic M15 three-candle FVG and close-through IFVG calculation engine, and unit tests. Not yet complete: retrieving and parsing candle intervals, premium/discount and sweep validation, H1 bias, M5/M3 BOS/sweep/retest confirmations, actual signal persistence/notifications, settings persistence/wiring, custom attached splash/logo/icon, and session filtering. The UI intentionally shows WAITING rather than fabricated signals. Android may still stop a service due to manufacturer battery controls; START_STICKY is not a guarantee. No reboot receiver is included.
 
 Run `gradle testDebugUnitTest assembleDebug` with JDK 17 and Android SDK.
+
+## CI
+GitHub Actions runs unit tests and creates the debug APK artifact on pushes to `main`.

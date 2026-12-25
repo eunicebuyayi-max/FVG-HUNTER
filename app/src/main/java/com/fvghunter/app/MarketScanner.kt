@@ -30,6 +30,9 @@ class MarketScanner(private val provider:BiQuoteProvider) {
             require(h1.isNotEmpty()&&now-h1.last().time<=2*60*60+60){"Stale H1 candles"}
             require(entry.isNotEmpty()&&now-entry.last().time<=entryAge*2+60){"Stale entry candles"}
             if(m15.size<30||h1.size<3||entry.size<8) return PairSnapshot(symbol,quote,null,"WAITING",error="Not enough closed candles")
+            val lastClose=m15.last().close
+            val maxMove=if(symbol=="XAUUSD")0.03 else 0.01
+            require(kotlin.math.abs(quote.mid-lastClose)/lastClose<=maxMove){"Quote spike rejected"}
             val h1Direction=when { h1.last().close>h1[h1.lastIndex-1].close->Direction.BUY; h1.last().close<h1[h1.lastIndex-1].close->Direction.SELL; else->null }
             val zones=FvgEngine.detectFvgs(symbol,m15).filter { z ->
                 if(!FvgEngine.isFresh(z,System.currentTimeMillis()/1000)) return@filter false

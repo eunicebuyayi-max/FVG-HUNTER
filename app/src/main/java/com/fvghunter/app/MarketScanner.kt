@@ -47,11 +47,11 @@ class MarketScanner(private val provider:BiQuoteProvider) {
                 val midpoint=(range.maxOf{it.high}+range.minOf{it.low})/2.0
                 if(z.direction==Direction.BUY) z.top<=midpoint&&sweptLow else z.bottom>=midpoint&&sweptHigh
             }.filter { !h1Filter||h1Direction==null||it.direction==h1Direction }.takeLast(2)
-            var selected:Zone?=null
-            if(ifvgEnabled) {
-                selected=zones.asReversed().firstNotNullOfOrNull { FvgEngine.detectInverse(it,m15) }
+            val activeZones=zones.mapNotNull { zone ->
+                val flipped=FvgEngine.detectInverse(zone,m15)
+                when { flipped!=null&&ifvgEnabled->flipped;flipped!=null&&!ifvgEnabled->null;else->zone }
             }
-            if(selected==null) selected=zones.lastOrNull()
+            val selected=activeZones.lastOrNull()
             if(selected==null) return PairSnapshot(symbol,quote,null,"WAITING")
             val inside=FvgEngine.isInside(quote.mid,selected)
             if(!inside) return PairSnapshot(symbol,quote,selected,"WAITING")

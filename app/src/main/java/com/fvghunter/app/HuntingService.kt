@@ -3,6 +3,8 @@ package com.fvghunter.app
 import android.app.*
 import android.content.Intent
 import android.os.*
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.*
 import java.text.SimpleDateFormat
@@ -89,12 +91,13 @@ class HuntingService:Service() {
         val title="FVG HUNTER: ${z.direction} ${z.symbol} ${z.kind}"
         val text="Entry ${fmt(c.entry)} • SL ${fmt(c.stop)} • TP1 ${fmt(c.target)}"
         val open=PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val n=NotificationCompat.Builder(this,SIGNAL_CHANNEL)
+        val soundMode=getSharedPreferences("hunter_settings",MODE_PRIVATE).getString("sound","LOUD")?:"LOUD"
+        val channel=when(soundMode){"NORMAL"->SIGNAL_NORMAL_CHANNEL;"VIBRATE"->SIGNAL_VIBRATE_CHANNEL;else->SIGNAL_CHANNEL}
+        val n=NotificationCompat.Builder(this,channel)
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText("$text\n${c.reason}"))
             .setContentIntent(open).setFullScreenIntent(open,true).setAutoCancel(true).setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setPriority(NotificationCompat.PRIORITY_MAX).setVibrate(longArrayOf(0,500,250,700))
-            .setDefaults(NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_LIGHTS)
+             .setPriority(NotificationCompat.PRIORITY_MAX)
             .build()
         getSystemService(NotificationManager::class.java).notify((z.symbol+z.createdAt).hashCode(),n)
     }
@@ -111,9 +114,14 @@ class HuntingService:Service() {
     private fun createChannels() {
         val manager=getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL,"FVG HUNTER status",NotificationManager.IMPORTANCE_LOW))
-        val signal=NotificationChannel(SIGNAL_CHANNEL,"FVG HUNTER trading signals",NotificationManager.IMPORTANCE_HIGH)
-        signal.enableVibration(true);signal.vibrationPattern=longArrayOf(0,500,250,700)
-        manager.createNotificationChannel(signal)
+        val attrs=AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+        val loud=NotificationChannel(SIGNAL_CHANNEL,"FVG HUNTER loud signals",NotificationManager.IMPORTANCE_HIGH)
+        loud.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),attrs);loud.enableVibration(true);loud.vibrationPattern=longArrayOf(0,500,250,700)
+        val normal=NotificationChannel(SIGNAL_NORMAL_CHANNEL,"FVG HUNTER normal signals",NotificationManager.IMPORTANCE_HIGH)
+        normal.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),attrs);normal.enableVibration(false)
+        val vibrate=NotificationChannel(SIGNAL_VIBRATE_CHANNEL,"FVG HUNTER vibration signals",NotificationManager.IMPORTANCE_HIGH)
+        vibrate.setSound(null,null);vibrate.enableVibration(true);vibrate.vibrationPattern=longArrayOf(0,500,250,700)
+        manager.createNotificationChannel(loud);manager.createNotificationChannel(normal);manager.createNotificationChannel(vibrate)
     }
     private fun buildStatusNotification(on:Boolean,detail:String):Notification {
         val action=if(on)ACTION_STOP else ACTION_START
@@ -127,6 +135,6 @@ class HuntingService:Service() {
     companion object {
         const val ACTION_START="com.fvghunter.START";const val ACTION_STOP="com.fvghunter.STOP"
         const val ACTION_STATUS="com.fvghunter.STATUS";const val ACTION_PAIR="com.fvghunter.PAIR"
-        const val CHANNEL="fvg_hunter_channel";const val SIGNAL_CHANNEL="fvg_hunter_signals";const val NOTIFICATION_ID=33
+        const val CHANNEL="fvg_hunter_channel";const val SIGNAL_CHANNEL="fvg_hunter_signals_loud";const val SIGNAL_NORMAL_CHANNEL="fvg_hunter_signals_normal";const val SIGNAL_VIBRATE_CHANNEL="fvg_hunter_signals_vibrate";const val NOTIFICATION_ID=33
     }
 }

@@ -100,12 +100,13 @@ class MainActivity:ComponentActivity() {
                 Box(Modifier.weight(1f)) {
                 when(tab){
                     "HUNT"->{
+                        Column(Modifier.fillMaxSize()) {
                         Button(onClick={val start=serviceStatus!="HUNTING";service(if(start)HuntingService.ACTION_START else HuntingService.ACTION_STOP);serviceStatus=if(start)"HUNTING" else "SLEEPING"},modifier=Modifier.fillMaxWidth().height(56.dp),colors=ButtonDefaults.buttonColors(containerColor=if(serviceStatus=="HUNTING")Red else Gold)){
                             Text(if(serviceStatus=="HUNTING")"STOP HUNTING" else "START HUNTING",color=Color.Black,fontWeight=FontWeight.Black,fontSize=17.sp)
                         }
                         Text("STATUS: $serviceStatus",color=if(serviceStatus=="HUNTING")Green else Gold,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=8.dp))
                         Text("M15 ZONES • $tf ENTRY • 30-SECOND CHECKS",color=Color.LightGray,fontSize=10.sp)
-                        LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=8.dp)){
+                        LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(bottom=8.dp)){
                             items(listOf("XAUUSD","GBPUSD","EURUSD")){symbol->
                                 Card(Modifier.fillMaxWidth().padding(vertical=5.dp),colors=CardDefaults.cardColors(containerColor=Panel),border=BorderStroke(1.dp,Gold)){
                                     Column(Modifier.padding(12.dp)){
@@ -119,8 +120,10 @@ class MainActivity:ComponentActivity() {
                                 }
                             }
                         }
+                        }
                     }
                     "SIGNALS"->{
+                        Column(Modifier.fillMaxSize()) {
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){Text("SIGNAL HISTORY",color=Gold,fontWeight=FontWeight.Bold);TextButton(onClick={scope.launch{signals=dao.all()}}){Text("REFRESH",color=Gold)}}
                         if(signals.isEmpty())Text("No confirmed signals yet. The app does not invent alerts.",color=Color.LightGray,modifier=Modifier.padding(top=20.dp))
                         LazyColumn(Modifier.fillMaxSize()){
@@ -135,6 +138,7 @@ class MainActivity:ComponentActivity() {
                                     }
                                 }
                             }
+                        }
                         }
                     }
                     else->{
